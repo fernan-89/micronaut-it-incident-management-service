@@ -1,5 +1,7 @@
 package com.thinklab.domain.exception;
 
+import com.thinklab.kit.domain.BusinessException;
+
 /**
  * Domain Exception: a {@code REQUESTER} tried to do something only staff may do (ADR-031). A requester can file incidents, read their own
  * and comment on them; working an incident (assign, acknowledge, resolve...) and reading its audit trail are staff actions.

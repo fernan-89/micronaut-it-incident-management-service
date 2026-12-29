@@ -81,6 +81,12 @@ Do not put personal data in a title, a description or a comment: they are stored
 030 priority derived from impact and urgency · 031 requester self-service scoping · 032 SLA computed when read · 033 links are references,
 writes are guarded · 034 idempotency key on initiate.
 
+## Shared code
+
+The RFC 7807 error answers (`GlobalExceptionHandler`) and the Hash Token Registry client come from
+`micronaut-thinklab-service-kit` (its ADR-006). The HTTP status of a business error is the last three digits of its
+code, so a new exception needs no mapping here.
+
 ## License
 
 Licensed under the [PolyForm Strict License 1.0.0](LICENSE): you may read and use this software for noncommercial purposes only. Modifying it, creating derivative works, redistributing it and any commercial use are not permitted without a separate written license. This software is not open source.
