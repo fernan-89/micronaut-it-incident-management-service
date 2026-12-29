@@ -14,6 +14,7 @@ import com.thinklab.domain.model.Incident.SlaTargets;
 import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -55,7 +56,7 @@ class IncidentIdempotentAdapterTest {
         when(client.getDatabase("thinklab_it_incident_management_db")).thenReturn(database);
         when(database.getCollection("incidents", IncidentDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
-        adapter = new IncidentMongoRepositoryAdapter(client, "mongodb://localhost:27017/thinklab_it_incident_management_db");
+        adapter = new IncidentMongoRepositoryAdapter(new ServiceDatabase(client, "mongodb://localhost:27017/thinklab_it_incident_management_db"));
         incident = Incident.createNew(UUID.randomUUID(), organisationId, UUID.randomUUID(), "t", "d", Impact.LOW, Urgency.LOW, null, null,
                 new SlaTargets(Duration.ofMinutes(30), Duration.ofHours(8)), "op-1");
     }

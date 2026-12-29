@@ -18,6 +18,7 @@ import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.domain.repository.IncidentRepository.Filter;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -62,7 +63,7 @@ class IncidentMongoRepositoryAdapterTest {
         lenient().when(mongoClient.getDatabase("thinklab_it_incident_management_db")).thenReturn(mongoDatabase);
         lenient().when(mongoDatabase.getCollection("incidents", IncidentDocument.class)).thenReturn(mongoCollection);
         lenient().when(mongoCollection.withCodecRegistry(any())).thenReturn(mongoCollection);
-        adapter = new IncidentMongoRepositoryAdapter(mongoClient, "mongodb://localhost:27017/thinklab_it_incident_management_db");
+        adapter = new IncidentMongoRepositoryAdapter(new ServiceDatabase(mongoClient, "mongodb://localhost:27017/thinklab_it_incident_management_db"));
         organisationId = UUID.randomUUID();
         incident = Incident.createNew(UUID.randomUUID(), organisationId, UUID.randomUUID(), "Switch down", "No link", Impact.MEDIUM, Urgency.MEDIUM,
                 Set.of(UUID.randomUUID()), null, new SlaTargets(Duration.ofMinutes(30), Duration.ofHours(8)), "op-1");
@@ -81,12 +82,11 @@ class IncidentMongoRepositoryAdapterTest {
     }
 
     @Test
-    @DisplayName("the database falls back to the service default when the URI has none")
-    void databaseFallback() {
-        IncidentMongoRepositoryAdapter fallback = new IncidentMongoRepositoryAdapter(mongoClient, "mongodb://localhost:27017");
+    @DisplayName("a create answers what it stored")
+    void createAnswersWhatItStored() {
         when(mongoCollection.insertOne(any(IncidentDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
 
-        StepVerifier.create(fallback.create(incident)).expectNext(incident).verifyComplete();
+        StepVerifier.create(adapter.create(incident)).expectNext(incident).verifyComplete();
     }
 
     @Test
