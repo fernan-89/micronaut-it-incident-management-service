@@ -32,6 +32,7 @@ public class IncidentIndexes implements DeclaredIndexes {
                         new IndexOptions().name("organisationId_1_affectedAssetIds_1")),
                 new IndexModel(Indexes.ascending("organisationId", "idempotencyKey"),
                         new IndexOptions().name("organisationId_1_idempotencyKey_1")
-                                .unique(true).partialFilterExpression(new Document("idempotencyKey", new Document("$type", "string")))));
+                                .unique(true).partialFilterExpression(new Document("idempotencyKey", new Document("$type", "string")))),
+                IncidentMongoRepositoryAdapter.NEWEST_FIRST.index("organisationId"));
     }
 }

@@ -1,5 +1,8 @@
 package com.thinklab.infrastructure.adapter.out.persistence;
 
+import java.util.stream.Stream;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import com.thinklab.kit.test.Containers;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.thinklab.domain.exception.IncidentNotFoundException;
@@ -89,7 +92,7 @@ class IncidentPersistenceIT implements TestPropertyProvider {
         Incident created = incidents.create(newIncident(organisation, UUID.randomUUID(), null)).block();
 
         assertNull(incidents.findById(created.getId(), UUID.randomUUID()).block());
-        assertTrue(incidents.findAll(UUID.randomUUID(), new Filter(null, null, null, null, null, false)).collectList().block().isEmpty());
+        assertTrue(incidents.findAll(UUID.randomUUID(), new Filter(null, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block().isEmpty());
     }
 
     @Test
@@ -164,13 +167,13 @@ class IncidentPersistenceIT implements TestPropertyProvider {
         var cancellation = cancelled.cancel(EXECUTOR);
         incidents.save(cancelled, IncidentStatus.NEW, cancellation).block();
 
-        assertEquals(Set.of(open.getId(), critical.getId(), cancelled.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, null, null, false)).collectList().block()));
-        assertEquals(Set.of(open.getId(), critical.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, null, null, true)).collectList().block()));
-        assertEquals(Set.of(cancelled.getId()), ids(incidents.findAll(organisation, new Filter(IncidentStatus.CANCELLED, null, null, null, null, false)).collectList().block()));
-        assertEquals(Set.of(critical.getId()), ids(incidents.findAll(organisation, new Filter(null, Priority.P1, null, null, null, false)).collectList().block()));
-        assertEquals(Set.of(open.getId()), ids(incidents.findAll(organisation, new Filter(null, null, assignee, null, null, false)).collectList().block()));
-        assertEquals(Set.of(open.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, asset, null, false)).collectList().block()));
-        assertEquals(Set.of(open.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, null, requester, false)).collectList().block()));
+        assertEquals(Set.of(open.getId(), critical.getId(), cancelled.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(open.getId(), critical.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, null, null, true), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(cancelled.getId()), ids(incidents.findAll(organisation, new Filter(IncidentStatus.CANCELLED, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(critical.getId()), ids(incidents.findAll(organisation, new Filter(null, Priority.P1, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(open.getId()), ids(incidents.findAll(organisation, new Filter(null, null, assignee, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(open.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, asset, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(open.getId()), ids(incidents.findAll(organisation, new Filter(null, null, null, null, requester, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
     }
 
     @Test
@@ -196,7 +199,7 @@ class IncidentPersistenceIT implements TestPropertyProvider {
         List<UUID> opened = Flux.range(0, 8).flatMap(i -> incidents.createIdempotent(newIncident(organisation, requester, null), "alert-1")).map(Incident::getId).collectList().block();
 
         assertEquals(1, Set.copyOf(opened).size());
-        assertEquals(1, incidents.findAll(organisation, new IncidentRepository.Filter(null, null, null, null, null, false)).collectList().block().size());
+        assertEquals(1, incidents.findAll(organisation, new IncidentRepository.Filter(null, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block().size());
         assertEquals(opened.get(0), incidents.findByIdempotencyKey(organisation, "alert-1").block().getId());
         assertNull(incidents.findByIdempotencyKey(organisation, "alert-2").block());
         assertNull(incidents.findByIdempotencyKey(UUID.randomUUID(), "alert-1").block());
@@ -204,6 +207,22 @@ class IncidentPersistenceIT implements TestPropertyProvider {
         assertTrue(!opened.contains(other.getId()));
         incidents.create(newIncident(organisation, requester, null)).block();
         incidents.create(newIncident(organisation, requester, null)).block();
-        assertEquals(3, incidents.findAll(organisation, new IncidentRepository.Filter(null, null, null, null, null, false)).collectList().block().size());
+        assertEquals(3, incidents.findAll(organisation, new IncidentRepository.Filter(null, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items).collectList().block().size());
+    }
+
+    @Test
+    @DisplayName("the list comes in parts, newest first: what is created in between repeats nothing and leaves nothing out")
+    void incidentsInParts() {
+        UUID organisation = UUID.randomUUID();
+        List<UUID> stored = Flux.range(0, 5).delayElements(Duration.ofMillis(5)).concatMap(i -> incidents.create(newIncident(organisation, UUID.randomUUID(), null))).map(Incident::getId).collectList().block();
+
+        Page<Incident> first = incidents.findAll(organisation, new Filter(null, null, null, null, null, false), PageRequest.of(2, null)).block();
+        incidents.create(newIncident(organisation, UUID.randomUUID(), null)).block();
+        Page<Incident> second = incidents.findAll(organisation, new Filter(null, null, null, null, null, false), PageRequest.of(2, first.next())).block();
+        Page<Incident> last = incidents.findAll(organisation, new Filter(null, null, null, null, null, false), PageRequest.of(2, second.next())).block();
+
+        List<UUID> read = Stream.of(first, second, last).flatMap(part -> part.items().stream()).map(Incident::getId).toList();
+        assertEquals(stored.reversed(), read);
+        assertNull(last.next());
     }
 }

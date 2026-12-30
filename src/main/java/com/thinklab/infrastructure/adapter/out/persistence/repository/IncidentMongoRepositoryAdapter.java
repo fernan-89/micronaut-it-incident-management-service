@@ -14,13 +14,16 @@ import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocume
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.AuditEntryDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.CommentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
+import com.thinklab.kit.data.ListOrder;
 import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.MongoPages;
 import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
@@ -38,6 +41,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
 
     private static final Logger log = LoggerFactory.getLogger(IncidentMongoRepositoryAdapter.class);
     static final String COLLECTION_NAME = "incidents";
+    static final ListOrder<IncidentDocument> NEWEST_FIRST = ListOrder.descending("createdAt", IncidentDocument::getCreatedAt, IncidentDocument::getId);
     private static final String FIELD_ID = "_id";
     private static final String FIELD_ORGANISATION = "organisationId";
     private static final String FIELD_STATUS = "status";
@@ -83,7 +87,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
     }
 
     @Override
-    public Flux<Incident> findAll(UUID organisationId, Filter filter) {
+    public Mono<Page<Incident>> findAll(UUID organisationId, Filter filter, PageRequest part) {
         List<Bson> filters = new ArrayList<>();
         filters.add(Filters.eq(FIELD_ORGANISATION, organisationId));
         if (filter.status() != null) {
@@ -105,7 +109,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
             filters.add(Filters.nin(FIELD_STATUS, IncidentStatus.RESOLVED.name(), IncidentStatus.CLOSED.name(), IncidentStatus.CANCELLED.name()));
         }
 
-        return Flux.from(getCollection().find(Filters.and(filters))).map(IncidentPersistenceMapper::toDomain);
+        return MongoPages.read(getCollection(), Filters.and(filters), NEWEST_FIRST, part, FIELD_AUDIT_TRAIL, "comments").map(page -> page.map(IncidentPersistenceMapper::toDomain));
     }
 
     @Override

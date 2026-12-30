@@ -24,6 +24,10 @@ import com.thinklab.domain.model.Incident.Impact;
 import com.thinklab.domain.model.Incident.IncidentStatus;
 import com.thinklab.domain.model.Incident.Priority;
 import com.thinklab.domain.model.Incident.Urgency;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +35,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
@@ -104,9 +107,9 @@ class IncidentControllerTest {
     void retrieveAll() {
         UUID assignee = UUID.randomUUID();
         UUID asset = UUID.randomUUID();
-        when(retrieveIncidentsUseCase.execute(tenant, IncidentStatus.NEW, Priority.P1, assignee, asset, true, EXECUTOR, null)).thenReturn(Flux.just(sample()));
+        when(retrieveIncidentsUseCase.execute(tenant, IncidentStatus.NEW, Priority.P1, assignee, asset, true, EXECUTOR, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(sample()), null)));
 
-        var result = controller.retrieveAll(tenantHeader, EXECUTOR, null, IncidentStatus.NEW, Priority.P1, assignee, asset, true).block();
+        var result = controller.retrieveAll(HttpRequest.GET("/"), tenantHeader, EXECUTOR, null, IncidentStatus.NEW, Priority.P1, assignee, asset, true, null, null).map(HttpResponse::body).block();
 
         assertEquals(1, result.size());
     }

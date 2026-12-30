@@ -22,7 +22,10 @@ import com.thinklab.application.usecase.RetrieveIncidentsUseCase;
 import com.thinklab.application.usecase.UpdateIncidentUseCase;
 import com.thinklab.domain.model.Incident.IncidentStatus;
 import com.thinklab.domain.model.Incident.Priority;
+import com.thinklab.kit.page.PageRequest;
+import com.thinklab.kit.web.PageResponse;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
@@ -128,9 +131,13 @@ public class IncidentController {
         return Mono.defer(() -> retrieveIncidentUseCase.execute(id, UUID.fromString(tenantId), executor, role)).map(HttpResponse::ok);
     }
 
-    /** Behavior Qualifier: {@code retrieve} (collection). Lists the tenant's Incidents, filterable; {@code openOnly} leaves out the finished ones. */
+    /**
+     * Behavior Qualifier: {@code retrieve} (collection). Lists the tenant's Incidents, filterable; {@code openOnly} leaves out the finished
+     * ones. Newest first, {@code limit} at a time (100, at most 500), with the next part in the {@code Link} header (kit ADR-018).
+     */
     @Get("/retrieve")
-    public Mono<List<IncidentResponse>> retrieveAll(
+    public Mono<HttpResponse<List<IncidentResponse>>> retrieveAll(
+            HttpRequest<?> request,
             @Header(TENANT_HEADER) @NotBlank String tenantId,
             @Header(EXECUTOR_HEADER) @NotBlank String executor,
             @Header(ROLE_HEADER) @Nullable String role,
@@ -138,12 +145,14 @@ public class IncidentController {
             @QueryValue @Nullable Priority priority,
             @QueryValue @Nullable UUID assigneeId,
             @QueryValue @Nullable UUID assetId,
-            @QueryValue(defaultValue = "false") boolean openOnly
+            @QueryValue(defaultValue = "false") boolean openOnly,
+            @QueryValue @Nullable Integer limit,
+            @QueryValue @Nullable String cursor
     ) {
         log.info("[ACTION: RETRIEVE_INCIDENTS] Received request to list Incidents for organisation: {} status: {} priority: {}", tenantId, status, priority);
 
         return Mono.defer(() -> retrieveIncidentsUseCase
-                .execute(UUID.fromString(tenantId), status, priority, assigneeId, assetId, openOnly, executor, role).collectList());
+                .execute(UUID.fromString(tenantId), status, priority, assigneeId, assetId, openOnly, executor, role, PageRequest.of(limit, cursor))).map(page -> PageResponse.of(request, page));
     }
 
     /** Behavior Qualifier: {@code update}. Updates the details; a change of impact or urgency re-derives the priority. */

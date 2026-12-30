@@ -19,6 +19,8 @@ import com.thinklab.domain.repository.IncidentRepository.Filter;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
 import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -39,6 +41,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
@@ -70,7 +73,7 @@ class IncidentMongoRepositoryAdapterTest {
     }
 
     private FindPublisher<IncidentDocument> finds(Incident... found) {
-        FindPublisher<IncidentDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<IncidentDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         lenient().when(publisher.first()).thenReturn(publisher);
         doAnswer(invocation -> {
@@ -113,8 +116,8 @@ class IncidentMongoRepositoryAdapterTest {
         finds(incident);
         UUID anyId = UUID.randomUUID();
 
-        StepVerifier.create(adapter.findAll(organisationId, new Filter(IncidentStatus.NEW, Priority.P3, anyId, anyId, anyId, true))).expectNextCount(1).verifyComplete();
-        StepVerifier.create(adapter.findAll(organisationId, new Filter(null, null, null, null, null, false))).expectNextCount(1).verifyComplete();
+        StepVerifier.create(adapter.findAll(organisationId, new Filter(IncidentStatus.NEW, Priority.P3, anyId, anyId, anyId, true), PageRequest.first()).flatMapIterable(Page::items)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(adapter.findAll(organisationId, new Filter(null, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items)).expectNextCount(1).verifyComplete();
 
         ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
         verify(mongoCollection, org.mockito.Mockito.times(2)).find(filter.capture());

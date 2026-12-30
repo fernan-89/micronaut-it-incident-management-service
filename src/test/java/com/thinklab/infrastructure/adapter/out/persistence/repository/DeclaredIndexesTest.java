@@ -23,7 +23,7 @@ class DeclaredIndexesTest {
         IncidentIndexes declared = new IncidentIndexes();
 
         assertEquals(IncidentMongoRepositoryAdapter.COLLECTION_NAME, declared.collection());
-        assertEquals(List.of("organisationId_1_status_1_priority_1", "organisationId_1_assigneeId_1", "organisationId_1_requesterId_1", "organisationId_1_affectedAssetIds_1", "organisationId_1_idempotencyKey_1"), names(declared, index -> true));
+        assertEquals(List.of("organisationId_1_status_1_priority_1", "organisationId_1_assigneeId_1", "organisationId_1_requesterId_1", "organisationId_1_affectedAssetIds_1", "organisationId_1_idempotencyKey_1", "organisationId_1_createdAt_-1__id_-1"), names(declared, index -> true));
         assertEquals(List.of("organisationId_1_idempotencyKey_1"), names(declared, index -> index.getOptions().isUnique()));
         assertEquals(List.of("organisationId_1_idempotencyKey_1"), names(declared, index -> index.getOptions().getPartialFilterExpression() != null));
     }

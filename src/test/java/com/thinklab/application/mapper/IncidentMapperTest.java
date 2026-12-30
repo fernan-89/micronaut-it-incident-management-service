@@ -135,4 +135,16 @@ class IncidentMapperTest {
 
         assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
     }
+
+    @Test
+    @DisplayName("one of a list comes without its comments, instead of saying it has none")
+    void listed() {
+        Incident incident = incident();
+        incident.addComment(new Comment(UUID.randomUUID(), "op-1", "Public", false, null), "op-1");
+
+        IncidentResponse listed = IncidentMapper.toListed(incident, Instant.now());
+
+        assertEquals(incident.getId(), listed.id());
+        assertNull(listed.comments());
+    }
 }

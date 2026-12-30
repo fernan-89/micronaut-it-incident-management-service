@@ -5,7 +5,8 @@ import com.thinklab.domain.model.Incident.Comment;
 import com.thinklab.domain.model.Incident.IncidentAuditEntry;
 import com.thinklab.domain.model.Incident.IncidentStatus;
 import com.thinklab.domain.model.Incident.Priority;
-import reactor.core.publisher.Flux;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -31,7 +32,8 @@ public interface IncidentRepository {
     /** The incident a key opened, if any. */
     Mono<Incident> findByIdempotencyKey(UUID organisationId, String idempotencyKey);
 
-    Flux<Incident> findAll(UUID organisationId, Filter filter);
+    /** One part of the list, newest first, without the audit trail and the comments of each. */
+    Mono<Page<Incident>> findAll(UUID organisationId, Filter filter, PageRequest part);
 
     /**
      * Persists the state the aggregate reached by one domain operation, together with its audit entry. The write only applies while the
