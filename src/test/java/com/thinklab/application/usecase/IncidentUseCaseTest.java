@@ -18,6 +18,8 @@ import com.thinklab.domain.model.Incident.SlaTargets;
 import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.domain.repository.IncidentRepository;
 import com.thinklab.kit.domain.HashServicePort;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,11 +27,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -161,15 +163,15 @@ class IncidentUseCaseTest {
         RetrieveIncidentsUseCase useCase = new RetrieveIncidentsUseCase(incidentRepository);
         UUID assignee = UUID.randomUUID();
         UUID asset = UUID.randomUUID();
-        when(incidentRepository.findAll(eq(organisationId), any())).thenReturn(Flux.just(incident));
+        when(incidentRepository.findAll(eq(organisationId), any(), any())).thenReturn(Mono.just(new Page<>(List.of(incident), null)));
 
-        StepVerifier.create(useCase.execute(organisationId, IncidentStatus.NEW, Priority.P3, assignee, asset, true, EXECUTOR, STAFF))
+        StepVerifier.create(useCase.execute(organisationId, IncidentStatus.NEW, Priority.P3, assignee, asset, true, EXECUTOR, STAFF, PageRequest.first()).flatMapIterable(Page::items))
                 .expectNextCount(1).verifyComplete();
-        StepVerifier.create(useCase.execute(organisationId, null, null, null, null, false, requesterId.toString(), REQUESTER))
+        StepVerifier.create(useCase.execute(organisationId, null, null, null, null, false, requesterId.toString(), REQUESTER, PageRequest.first()).flatMapIterable(Page::items))
                 .expectNextCount(1).verifyComplete();
 
         ArgumentCaptor<IncidentRepository.Filter> filter = ArgumentCaptor.forClass(IncidentRepository.Filter.class);
-        verify(incidentRepository, org.mockito.Mockito.times(2)).findAll(eq(organisationId), filter.capture());
+        verify(incidentRepository, org.mockito.Mockito.times(2)).findAll(eq(organisationId), filter.capture(), any());
         assertEquals(new IncidentRepository.Filter(IncidentStatus.NEW, Priority.P3, assignee, asset, null, true), filter.getAllValues().get(0));
         assertEquals(new IncidentRepository.Filter(null, null, null, null, requesterId, false), filter.getAllValues().get(1));
     }

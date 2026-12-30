@@ -1,11 +1,7 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.exception.IncidentNotFoundException;
 import com.thinklab.domain.exception.InvalidIncidentStatusException;
@@ -18,21 +14,21 @@ import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocume
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.AuditEntryDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.CommentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.ListOrder;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.MongoPages;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -44,33 +40,22 @@ import java.util.UUID;
 public class IncidentMongoRepositoryAdapter implements IncidentRepository {
 
     private static final Logger log = LoggerFactory.getLogger(IncidentMongoRepositoryAdapter.class);
-    static final String DEFAULT_DATABASE = "thinklab_it_incident_management_db";
     static final String COLLECTION_NAME = "incidents";
-    static final int DUPLICATE_KEY = 11000;
+    static final ListOrder<IncidentDocument> NEWEST_FIRST = ListOrder.descending("createdAt", IncidentDocument::getCreatedAt, IncidentDocument::getId);
     private static final String FIELD_ID = "_id";
     private static final String FIELD_ORGANISATION = "organisationId";
     private static final String FIELD_STATUS = "status";
     private static final String FIELD_UPDATED_AT = "updatedAt";
     private static final String FIELD_AUDIT_TRAIL = "auditTrail";
 
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-    private final String database;
-
-    public IncidentMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : DEFAULT_DATABASE;
+    public IncidentMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<IncidentDocument> getCollection() {
-        return mongoClient.getDatabase(database)
-                .getCollection(COLLECTION_NAME, IncidentDocument.class)
-                .withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, IncidentDocument.class);
     }
 
     @Override
@@ -86,8 +71,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
         document.setIdempotencyKey(idempotencyKey);
 
         return Mono.from(getCollection().insertOne(document)).map(result -> incident)
-                .onErrorResume(MongoWriteException.class, error -> error.getError().getCode() == DUPLICATE_KEY
-                        ? findByIdempotencyKey(incident.getOrganisationId(), idempotencyKey).switchIfEmpty(Mono.error(error)) : Mono.error(error));
+                .onErrorResume(MongoFailures::isDuplicateKey, error -> findByIdempotencyKey(incident.getOrganisationId(), idempotencyKey).switchIfEmpty(Mono.error(error)));
     }
 
     @Override
@@ -103,7 +87,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
     }
 
     @Override
-    public Flux<Incident> findAll(UUID organisationId, Filter filter) {
+    public Mono<Page<Incident>> findAll(UUID organisationId, Filter filter, PageRequest part) {
         List<Bson> filters = new ArrayList<>();
         filters.add(Filters.eq(FIELD_ORGANISATION, organisationId));
         if (filter.status() != null) {
@@ -125,7 +109,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
             filters.add(Filters.nin(FIELD_STATUS, IncidentStatus.RESOLVED.name(), IncidentStatus.CLOSED.name(), IncidentStatus.CANCELLED.name()));
         }
 
-        return Flux.from(getCollection().find(Filters.and(filters))).map(IncidentPersistenceMapper::toDomain);
+        return MongoPages.read(getCollection(), Filters.and(filters), NEWEST_FIRST, part, FIELD_AUDIT_TRAIL, "comments").map(page -> page.map(IncidentPersistenceMapper::toDomain));
     }
 
     @Override

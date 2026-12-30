@@ -14,6 +14,7 @@ import com.thinklab.domain.model.Incident.SlaTargets;
 import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -32,6 +33,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -55,7 +57,7 @@ class IncidentIdempotentAdapterTest {
         when(client.getDatabase("thinklab_it_incident_management_db")).thenReturn(database);
         when(database.getCollection("incidents", IncidentDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
-        adapter = new IncidentMongoRepositoryAdapter(client, "mongodb://localhost:27017/thinklab_it_incident_management_db");
+        adapter = new IncidentMongoRepositoryAdapter(new ServiceDatabase(client, "mongodb://localhost:27017/thinklab_it_incident_management_db"));
         incident = Incident.createNew(UUID.randomUUID(), organisationId, UUID.randomUUID(), "t", "d", Impact.LOW, Urgency.LOW, null, null,
                 new SlaTargets(Duration.ofMinutes(30), Duration.ofHours(8)), "op-1");
     }
@@ -65,7 +67,7 @@ class IncidentIdempotentAdapterTest {
     }
 
     private void finds(Incident... found) {
-        FindPublisher<IncidentDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<IncidentDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(collection.find(any(Bson.class))).thenReturn(publisher);
         when(publisher.first()).thenReturn(publisher);
         doAnswer(invocation -> {

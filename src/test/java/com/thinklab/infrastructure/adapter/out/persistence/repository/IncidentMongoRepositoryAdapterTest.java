@@ -18,6 +18,9 @@ import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.domain.repository.IncidentRepository.Filter;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -38,6 +41,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
@@ -62,14 +66,14 @@ class IncidentMongoRepositoryAdapterTest {
         lenient().when(mongoClient.getDatabase("thinklab_it_incident_management_db")).thenReturn(mongoDatabase);
         lenient().when(mongoDatabase.getCollection("incidents", IncidentDocument.class)).thenReturn(mongoCollection);
         lenient().when(mongoCollection.withCodecRegistry(any())).thenReturn(mongoCollection);
-        adapter = new IncidentMongoRepositoryAdapter(mongoClient, "mongodb://localhost:27017/thinklab_it_incident_management_db");
+        adapter = new IncidentMongoRepositoryAdapter(new ServiceDatabase(mongoClient, "mongodb://localhost:27017/thinklab_it_incident_management_db"));
         organisationId = UUID.randomUUID();
         incident = Incident.createNew(UUID.randomUUID(), organisationId, UUID.randomUUID(), "Switch down", "No link", Impact.MEDIUM, Urgency.MEDIUM,
                 Set.of(UUID.randomUUID()), null, new SlaTargets(Duration.ofMinutes(30), Duration.ofHours(8)), "op-1");
     }
 
     private FindPublisher<IncidentDocument> finds(Incident... found) {
-        FindPublisher<IncidentDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<IncidentDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         lenient().when(publisher.first()).thenReturn(publisher);
         doAnswer(invocation -> {
@@ -81,12 +85,11 @@ class IncidentMongoRepositoryAdapterTest {
     }
 
     @Test
-    @DisplayName("the database falls back to the service default when the URI has none")
-    void databaseFallback() {
-        IncidentMongoRepositoryAdapter fallback = new IncidentMongoRepositoryAdapter(mongoClient, "mongodb://localhost:27017");
+    @DisplayName("a create answers what it stored")
+    void createAnswersWhatItStored() {
         when(mongoCollection.insertOne(any(IncidentDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
 
-        StepVerifier.create(fallback.create(incident)).expectNext(incident).verifyComplete();
+        StepVerifier.create(adapter.create(incident)).expectNext(incident).verifyComplete();
     }
 
     @Test
@@ -113,8 +116,8 @@ class IncidentMongoRepositoryAdapterTest {
         finds(incident);
         UUID anyId = UUID.randomUUID();
 
-        StepVerifier.create(adapter.findAll(organisationId, new Filter(IncidentStatus.NEW, Priority.P3, anyId, anyId, anyId, true))).expectNextCount(1).verifyComplete();
-        StepVerifier.create(adapter.findAll(organisationId, new Filter(null, null, null, null, null, false))).expectNextCount(1).verifyComplete();
+        StepVerifier.create(adapter.findAll(organisationId, new Filter(IncidentStatus.NEW, Priority.P3, anyId, anyId, anyId, true), PageRequest.first()).flatMapIterable(Page::items)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(adapter.findAll(organisationId, new Filter(null, null, null, null, null, false), PageRequest.first()).flatMapIterable(Page::items)).expectNextCount(1).verifyComplete();
 
         ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
         verify(mongoCollection, org.mockito.Mockito.times(2)).find(filter.capture());

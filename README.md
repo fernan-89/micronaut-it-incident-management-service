@@ -35,7 +35,7 @@ a REQUESTER); `X-Role` is optional and, with platform security on, comes from th
 |---|---|
 | initiate | `POST /it-incident-management/v1/initiate` `{"title":"Core switch down","description":"No link on floor 3","impact":"HIGH","urgency":"MEDIUM","requesterId":"<uuid>","affectedAssetIds":["<uuid>"],"relatedChangeIds":[]}` (optional `"idempotencyKey"`, staff only: a repeat answers with the first incident, ADR-034) |
 | retrieve | `GET /it-incident-management/v1/{id}/retrieve` |
-| retrieve (collection) | `GET /it-incident-management/v1/retrieve?status=&priority=&assigneeId=&assetId=&openOnly=` |
+| retrieve (collection) | `GET /it-incident-management/v1/retrieve?status=&priority=&assigneeId=&assetId=&openOnly=`: comes in parts, newest first, 100 at a time and at most 500 with `limit`, the address of the next one in the `Link` header (kit ADR-018); the comments come with the item, not with the list |
 | update | `PUT /it-incident-management/v1/{id}/update` (title, description, impact, urgency, links; not once resolved) |
 | assignment/update | `PUT /it-incident-management/v1/{id}/assignment/update` `{"assigneeId":"<uuid>"}` |
 | control/acknowledge | `PUT /it-incident-management/v1/{id}/control/acknowledge` (NEW -> ACKNOWLEDGED, stops the response clock) |

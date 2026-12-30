@@ -34,11 +34,20 @@ public final class IncidentMapper {
      * @param now             the moment the SLA is judged at (a target still running is breached once it is past due)
      */
     public static IncidentResponse toResponse(Incident incident, boolean includeInternal, Instant now) {
-        boolean cancelled = incident.getStatus() == IncidentStatus.CANCELLED;
         List<CommentResponse> comments = incident.getComments().stream()
                 .filter(comment -> includeInternal || !comment.internal())
                 .map(IncidentMapper::toResponse)
                 .collect(Collectors.toList());
+        return toResponse(incident, comments, now);
+    }
+
+    /** One of a list: without its comments, which only the incident itself brings. */
+    public static IncidentResponse toListed(Incident incident, Instant now) {
+        return toResponse(incident, null, now);
+    }
+
+    private static IncidentResponse toResponse(Incident incident, List<CommentResponse> comments, Instant now) {
+        boolean cancelled = incident.getStatus() == IncidentStatus.CANCELLED;
         return new IncidentResponse(incident.getId(), incident.getOrganisationId(), incident.getRequesterId(), incident.getTitle(),
                 incident.getDescription(), incident.getImpact().name(), incident.getUrgency().name(), incident.getPriority().name(),
                 incident.getStatus().name(), incident.getAssigneeId(), incident.getAffectedAssetIds(), incident.getRelatedChangeIds(),
