@@ -41,6 +41,7 @@ public class IncidentDocument {
     private int reopenCount;
     private Instant responseDueAt;
     private Instant resolutionDueAt;
+    private SlaClockDocument slaClock;
     private Instant acknowledgedAt;
     private Instant resolvedAt;
     private List<CommentDocument> comments = new ArrayList<>();
@@ -87,6 +88,8 @@ public class IncidentDocument {
     public void setResponseDueAt(Instant responseDueAt) { this.responseDueAt = responseDueAt; }
     public Instant getResolutionDueAt() { return resolutionDueAt; }
     public void setResolutionDueAt(Instant resolutionDueAt) { this.resolutionDueAt = resolutionDueAt; }
+    public SlaClockDocument getSlaClock() { return slaClock; }
+    public void setSlaClock(SlaClockDocument slaClock) { this.slaClock = slaClock; }
     public Instant getAcknowledgedAt() { return acknowledgedAt; }
     public void setAcknowledgedAt(Instant acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
     public Instant getResolvedAt() { return resolvedAt; }
@@ -148,6 +151,7 @@ public class IncidentDocument {
             doc.setReopenCount(incident.getReopenCount());
             doc.setResponseDueAt(incident.getResponseDueAt());
             doc.setResolutionDueAt(incident.getResolutionDueAt());
+            doc.setSlaClock(SlaClockDocument.fromDomain(incident.getSlaClock()));
             doc.setAcknowledgedAt(incident.getAcknowledgedAt());
             doc.setResolvedAt(incident.getResolvedAt());
             doc.setComments(incident.getComments().stream().map(CommentDocument::fromDomain).collect(Collectors.toCollection(ArrayList::new)));
@@ -165,7 +169,8 @@ public class IncidentDocument {
                     doc.getReopenCount(), doc.getResponseDueAt(), doc.getResolutionDueAt(), doc.getAcknowledgedAt(), doc.getResolvedAt(),
                     doc.getComments().stream().map(CommentDocument::toDomain).collect(Collectors.toList()),
                     doc.getCreatedAt(), doc.getUpdatedAt(),
-                    doc.getAuditTrail().stream().map(AuditEntryDocument::toDomain).collect(Collectors.toList()));
+                    doc.getAuditTrail().stream().map(AuditEntryDocument::toDomain).collect(Collectors.toList()))
+                    .withSlaClock(SlaClockDocument.toDomain(doc.getSlaClock()));
         }
     }
 }

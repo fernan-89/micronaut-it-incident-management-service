@@ -78,10 +78,10 @@ class IncidentMapperTest {
     void slaFinishedLate() {
         Instant due = Instant.parse("2026-10-04T10:00:00Z");
 
-        assertEquals("BREACHED", IncidentMapper.sla(due, due.plusSeconds(1), due.plusSeconds(2)).state());
-        assertEquals("MET", IncidentMapper.sla(due, due, due.plusSeconds(2)).state());
-        assertEquals("PENDING", IncidentMapper.sla(due, null, due).state());
-        assertEquals("BREACHED", IncidentMapper.sla(due, null, due.plusSeconds(1)).state());
+        assertEquals("BREACHED", IncidentMapper.sla(due, due.plusSeconds(1), due.plusSeconds(2), null).state());
+        assertEquals("MET", IncidentMapper.sla(due, due, due.plusSeconds(2), null).state());
+        assertEquals("PENDING", IncidentMapper.sla(due, null, due, null).state());
+        assertEquals("BREACHED", IncidentMapper.sla(due, null, due.plusSeconds(1), null).state());
     }
 
     @Test

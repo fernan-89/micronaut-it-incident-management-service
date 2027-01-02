@@ -8,6 +8,11 @@ micronaut:
     services:
       hash-service:
         url: ${HASH_SERVICE_URL:`http://localhost:8080`}
+      # Asked when a target falls due. Short: a ticket waits for the answer, and without it the clock of the wall counts.
+      calendar-sla-service:
+        url: ${CALENDAR_SLA_SERVICE_URL:`http://localhost:8117`}
+        connect-timeout: 1s
+        read-timeout: 3s
 
   server:
     port: ${MICRONAUT_SERVER_PORT:8098}
@@ -25,6 +30,10 @@ warmup:
 # client-credentials flow. Off by default; set THINKLAB_SECURITY_ENABLED=true to require bearer tokens.
 # ----------------------------------------------------------------------------------------------
 thinklab:
+  # Deadlines in the working time of the company, which stop while a ticket waits. Off, they run day and night, as before there was a calendar.
+  calendar:
+    enabled: ${CALENDAR_SLA_ENABLED:false}
+
   security:
     enabled: ${THINKLAB_SECURITY_ENABLED:false}
     # What a requester does with their own incidents (ADR-031); everything else is refused before it reaches a use case.

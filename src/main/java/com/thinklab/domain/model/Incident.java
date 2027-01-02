@@ -27,7 +27,7 @@ import java.util.UUID;
  *
  * <p><b>SLA is computed, not scheduled (ADR-032):</b> the aggregate stores the due dates (supplied by its caller from the configured
  * targets, so it stays calendar- and configuration-agnostic) and the moments the incident was acknowledged and resolved; whether a
- * target was met or breached is a question answered when it is read. The clock does not pause while an incident is on hold.
+ * target was met or breached is a question answered when it is read. With a calendar the clock stops while an incident is on hold (ADR-035).
  *
  * <p><b>Links are references (ADR-033):</b> affected assets and related changes are stored as ids and are not validated against the
  * services that own them.
@@ -56,6 +56,7 @@ public class Incident {
     private int reopenCount;
     private Instant responseDueAt;
     private Instant resolutionDueAt;
+    private SlaClock slaClock;
     private Instant acknowledgedAt;
     private Instant resolvedAt;
     private final List<Comment> comments;
@@ -141,7 +142,25 @@ public class Incident {
                 resolutionDueAt, acknowledgedAt, resolvedAt, comments, createdAt, updatedAt, auditTrail);
     }
 
+    /** The clock it was stored with; none for one from before there was a calendar (ADR-035). */
+    public Incident withSlaClock(SlaClock stored) {
+        this.slaClock = stored;
+        return this;
+    }
+
     // --- Domain Behaviors ---
+
+    /** The deadlines as the calendar gave them, and the clock they run by from now on (ADR-035). Part of opening it or of changing its priority, so it has no entry of its own. */
+    public void runBy(SlaClock clock, Instant newResponseDueAt, Instant newResolutionDueAt) {
+        this.slaClock = Objects.requireNonNull(clock, "The clock is mandatory.");
+        this.responseDueAt = Objects.requireNonNull(newResponseDueAt, "The response deadline is mandatory.");
+        this.resolutionDueAt = Objects.requireNonNull(newResolutionDueAt, "The resolution deadline is mandatory.");
+    }
+
+    /** Where the resolution deadline goes after a wait (ADR-035). */
+    public void moveResolutionDueAt(Instant moved) {
+        this.resolutionDueAt = Objects.requireNonNull(moved, "The resolution deadline is mandatory.");
+    }
 
     /**
      * Behavior Qualifier: {@code update}. Only while the incident is still being worked. A change of impact or urgency re-derives the
@@ -200,14 +219,19 @@ public class Incident {
     public IncidentAuditEntry hold(String reason, String executor) {
         requireStatus(IncidentStatus.IN_PROGRESS);
         this.holdReason = requireNonBlank(reason, "A reason is mandatory to put an Incident on hold.");
-        return transition(IncidentStatus.ON_HOLD, "PUT_ON_HOLD", executor, "Put on hold: " + reason + ".");
+        IncidentAuditEntry entry = transition(IncidentStatus.ON_HOLD, "PUT_ON_HOLD", executor, "Put on hold: " + reason + ".");
+        this.slaClock = slaClock == null ? null : slaClock.paused(entry.occurredAt());
+        return entry;
     }
 
     /** Behavior Qualifier: {@code control/resume}. ON_HOLD -&gt; IN_PROGRESS. */
     public IncidentAuditEntry resume(String executor) {
         requireStatus(IncidentStatus.ON_HOLD);
         this.holdReason = null;
-        return transition(IncidentStatus.IN_PROGRESS, "WORK_RESUMED", executor, "Work resumed.");
+        IncidentAuditEntry entry = transition(IncidentStatus.IN_PROGRESS, "WORK_RESUMED", executor, "Work resumed.");
+        // One that was put on hold before there was a calendar has no clock that stopped.
+        this.slaClock = slaClock == null ? null : slaClock.resumed(entry.occurredAt());
+        return entry;
     }
 
     /** Behavior Qualifier: {@code control/resolve}. ACKNOWLEDGED or IN_PROGRESS -&gt; RESOLVED; code and notes are mandatory. */
@@ -326,6 +350,8 @@ public class Incident {
     public int getReopenCount() { return reopenCount; }
     public Instant getResponseDueAt() { return responseDueAt; }
     public Instant getResolutionDueAt() { return resolutionDueAt; }
+    /** None for one from before there was a calendar. */
+    public SlaClock getSlaClock() { return slaClock; }
     public Instant getAcknowledgedAt() { return acknowledgedAt; }
     public Instant getResolvedAt() { return resolvedAt; }
     public List<Comment> getComments() { return Collections.unmodifiableList(comments); }

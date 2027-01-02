@@ -14,6 +14,7 @@ import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocume
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.AuditEntryDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.CommentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
+import com.thinklab.infrastructure.adapter.out.persistence.entity.SlaClockDocument;
 import com.thinklab.kit.data.ListOrder;
 import com.thinklab.kit.data.MongoFailures;
 import com.thinklab.kit.data.MongoPages;
@@ -133,6 +134,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
                 Updates.set("reopenCount", incident.getReopenCount()),
                 Updates.set("responseDueAt", incident.getResponseDueAt()),
                 Updates.set("resolutionDueAt", incident.getResolutionDueAt()),
+                Updates.set("slaClock", SlaClockDocument.fromDomain(incident.getSlaClock())),
                 Updates.set("acknowledgedAt", incident.getAcknowledgedAt()),
                 Updates.set("resolvedAt", incident.getResolvedAt()),
                 Updates.set(FIELD_UPDATED_AT, Instant.now()),

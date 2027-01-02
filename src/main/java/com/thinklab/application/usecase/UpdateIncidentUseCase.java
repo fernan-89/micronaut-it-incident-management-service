@@ -20,18 +20,22 @@ public class UpdateIncidentUseCase {
 
     private final IncidentWorkflow workflow;
     private final IncidentSlaProperties slaProperties;
+    private final IncidentDeadlines deadlines;
 
-    public UpdateIncidentUseCase(IncidentWorkflow workflow, IncidentSlaProperties slaProperties) {
+    public UpdateIncidentUseCase(IncidentWorkflow workflow, IncidentSlaProperties slaProperties, IncidentDeadlines deadlines) {
         this.workflow = workflow;
         this.slaProperties = slaProperties;
+        this.deadlines = deadlines;
     }
 
     public Mono<Void> execute(UUID id, UUID organisationId, UpdateIncidentRequest request, String executor, String role) {
         log.info("[USE CASE] Updating Incident ID: {}", id);
 
-        return workflow.apply(id, organisationId, role, "update an incident",
-                incident -> incident.updateDetails(request.title(), request.description(), request.impact(), request.urgency(),
-                        request.affectedAssetIds(), request.relatedChangeIds(),
-                        slaProperties.targetsFor(Priority.of(request.impact(), request.urgency())), executor));
+        return workflow.applyAsync(id, organisationId, role, "update an incident", incident -> {
+            Priority before = incident.getPriority();
+            var entry = incident.updateDetails(request.title(), request.description(), request.impact(), request.urgency(), request.affectedAssetIds(), request.relatedChangeIds(),
+                    slaProperties.targetsFor(Priority.of(request.impact(), request.urgency())), executor);
+            return incident.getPriority() == before ? Mono.just(entry) : deadlines.start(incident).thenReturn(entry);
+        });
     }
 }
