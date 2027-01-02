@@ -17,6 +17,7 @@ import com.thinklab.domain.model.Incident.Priority;
 import com.thinklab.domain.model.Incident.SlaTargets;
 import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.domain.repository.IncidentRepository;
+import com.thinklab.infrastructure.adapter.out.calendar.CalendarSlaAdapter;
 import com.thinklab.kit.domain.HashServicePort;
 import com.thinklab.kit.page.Page;
 import com.thinklab.kit.page.PageRequest;
@@ -59,6 +60,7 @@ class IncidentUseCaseTest {
     @Mock private IncidentRepository incidentRepository;
 
     private final IncidentSlaProperties sla = new IncidentSlaProperties();
+    private final IncidentDeadlines deadlines = new IncidentDeadlines(new CalendarSlaAdapter(null, false), sla);
     private final UUID organisationId = UUID.randomUUID();
     private final UUID requesterId = UUID.randomUUID();
     private IncidentWorkflow workflow;
@@ -109,7 +111,7 @@ class IncidentUseCaseTest {
         when(hashServicePort.generateSovereignId("incident-creation")).thenReturn(Mono.just(UUID.randomUUID()));
         when(incidentRepository.create(any(Incident.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
-        StepVerifier.create(new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla).execute(organisationId, request, EXECUTOR, STAFF))
+        StepVerifier.create(new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla, deadlines).execute(organisationId, request, EXECUTOR, STAFF))
                 .assertNext(response -> {
                     assertEquals("P1", response.priority());
                     assertEquals("NEW", response.status());
@@ -124,7 +126,7 @@ class IncidentUseCaseTest {
     void initiateRequesterRules() {
         var withoutRequester = new InitiateIncidentRequest("t", "d", Impact.LOW, Urgency.LOW, null, null, null, null);
         var spoofed = new InitiateIncidentRequest("t", "d", Impact.LOW, Urgency.LOW, null, null, UUID.randomUUID(), null);
-        InitiateIncidentUseCase useCase = new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla);
+        InitiateIncidentUseCase useCase = new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla, deadlines);
         when(hashServicePort.generateSovereignId("incident-creation")).thenReturn(Mono.just(UUID.randomUUID()));
         when(incidentRepository.create(any(Incident.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
@@ -183,7 +185,7 @@ class IncidentUseCaseTest {
     void requesterIsRefused() {
         StepVerifier.create(new AssignIncidentUseCase(workflow).execute(incident.getId(), organisationId, new AssignIncidentRequest(UUID.randomUUID()), EXECUTOR, REQUESTER))
                 .expectError(IncidentAccessDeniedException.class).verify();
-        StepVerifier.create(new ControlIncidentUseCase(workflow).execute(incident.getId(), organisationId, ControlIncidentUseCase.Action.CANCEL, EXECUTOR, REQUESTER))
+        StepVerifier.create(new ControlIncidentUseCase(workflow, deadlines).execute(incident.getId(), organisationId, ControlIncidentUseCase.Action.CANCEL, EXECUTOR, REQUESTER))
                 .expectErrorSatisfies(error -> assertEquals("A requester cannot cancel an incident: that is a staff action.", error.getMessage())).verify();
         verifyNoInteractions(incidentRepository);
     }
@@ -205,7 +207,7 @@ class IncidentUseCaseTest {
         found();
         saves();
 
-        StepVerifier.create(new UpdateIncidentUseCase(workflow, sla).execute(incident.getId(), organisationId,
+        StepVerifier.create(new UpdateIncidentUseCase(workflow, sla, deadlines).execute(incident.getId(), organisationId,
                 new UpdateIncidentRequest("Core down", "All", Impact.HIGH, Urgency.HIGH, null, null), EXECUTOR, STAFF)).verifyComplete();
 
         assertEquals(Priority.P1, incident.getPriority());
@@ -219,7 +221,7 @@ class IncidentUseCaseTest {
         found();
         saves();
         UUID assignee = UUID.randomUUID();
-        var control = new ControlIncidentUseCase(workflow);
+        var control = new ControlIncidentUseCase(workflow, deadlines);
 
         StepVerifier.create(new AssignIncidentUseCase(workflow).execute(incident.getId(), organisationId, new AssignIncidentRequest(assignee), EXECUTOR, STAFF)).verifyComplete();
         StepVerifier.create(control.execute(incident.getId(), organisationId, ControlIncidentUseCase.Action.ACKNOWLEDGE, EXECUTOR, STAFF)).verifyComplete();
@@ -248,7 +250,7 @@ class IncidentUseCaseTest {
     void illegalTransition() {
         found();
 
-        StepVerifier.create(new ControlIncidentUseCase(workflow).execute(incident.getId(), organisationId, ControlIncidentUseCase.Action.START, EXECUTOR, STAFF))
+        StepVerifier.create(new ControlIncidentUseCase(workflow, deadlines).execute(incident.getId(), organisationId, ControlIncidentUseCase.Action.START, EXECUTOR, STAFF))
                 .expectError(InvalidIncidentStatusException.class).verify();
         verify(incidentRepository, never()).save(any(), any(), any());
     }

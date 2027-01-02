@@ -6,6 +6,7 @@ import com.thinklab.domain.model.Incident.Impact;
 import com.thinklab.domain.model.Incident.Priority;
 import com.thinklab.domain.model.Incident.Urgency;
 import com.thinklab.domain.repository.IncidentRepository;
+import com.thinklab.infrastructure.adapter.out.calendar.CalendarSlaAdapter;
 import com.thinklab.kit.domain.HashServicePort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ class IdempotentInitiateTest {
     @Mock private IncidentRepository incidentRepository;
 
     private final IncidentSlaProperties sla = new IncidentSlaProperties();
+    private final IncidentDeadlines deadlines = new IncidentDeadlines(new CalendarSlaAdapter(null, false), sla);
     private final UUID organisationId = UUID.randomUUID();
     private final UUID requesterId = UUID.randomUUID();
 
@@ -53,7 +55,7 @@ class IdempotentInitiateTest {
         Incident first = existing();
         when(incidentRepository.findByIdempotencyKey(organisationId, "alert-1")).thenReturn(Mono.just(first));
 
-        StepVerifier.create(new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla).execute(organisationId, request(" alert-1 "), EXECUTOR, STAFF))
+        StepVerifier.create(new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla, deadlines).execute(organisationId, request(" alert-1 "), EXECUTOR, STAFF))
                 .assertNext(response -> assertEquals(first.getId(), response.id())).verifyComplete();
 
         verify(incidentRepository, never()).createIdempotent(any(), any());
@@ -67,7 +69,7 @@ class IdempotentInitiateTest {
         when(hashServicePort.generateSovereignId("incident-creation")).thenReturn(Mono.just(UUID.randomUUID()));
         when(incidentRepository.createIdempotent(any(Incident.class), eq("alert-2"))).thenAnswer(call -> Mono.just(call.getArgument(0)));
 
-        StepVerifier.create(new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla).execute(organisationId, request("alert-2 "), EXECUTOR, STAFF))
+        StepVerifier.create(new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla, deadlines).execute(organisationId, request("alert-2 "), EXECUTOR, STAFF))
                 .assertNext(response -> assertEquals("P4", response.priority())).verifyComplete();
     }
 
@@ -76,7 +78,7 @@ class IdempotentInitiateTest {
     void noKey() {
         when(hashServicePort.generateSovereignId("incident-creation")).thenReturn(Mono.just(UUID.randomUUID()));
         when(incidentRepository.create(any(Incident.class))).thenAnswer(call -> Mono.just(call.getArgument(0)));
-        InitiateIncidentUseCase useCase = new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla);
+        InitiateIncidentUseCase useCase = new InitiateIncidentUseCase(hashServicePort, incidentRepository, sla, deadlines);
 
         StepVerifier.create(useCase.execute(organisationId, request("  "), EXECUTOR, STAFF)).expectNextCount(1).verifyComplete();
         StepVerifier.create(useCase.execute(organisationId, request("guess"), requesterId.toString(), "REQUESTER")).expectNextCount(1).verifyComplete();

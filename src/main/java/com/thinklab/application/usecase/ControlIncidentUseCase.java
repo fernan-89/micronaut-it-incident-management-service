@@ -46,14 +46,19 @@ public class ControlIncidentUseCase {
     }
 
     private final IncidentWorkflow workflow;
+    private final IncidentDeadlines deadlines;
 
-    public ControlIncidentUseCase(IncidentWorkflow workflow) {
+    public ControlIncidentUseCase(IncidentWorkflow workflow, IncidentDeadlines deadlines) {
         this.workflow = workflow;
+        this.deadlines = deadlines;
     }
 
     public Mono<Void> execute(UUID id, UUID organisationId, Action action, String executor, String role) {
         log.info("[USE CASE] {} on Incident ID: {}", action, id);
 
-        return workflow.apply(id, organisationId, role, action.operation, incident -> action.apply(incident, executor));
+        return workflow.applyAsync(id, organisationId, role, action.operation, incident -> {
+            IncidentAuditEntry entry = action.apply(incident, executor);
+            return action == Action.RESUME ? deadlines.resume(incident).thenReturn(entry) : Mono.just(entry);
+        });
     }
 }

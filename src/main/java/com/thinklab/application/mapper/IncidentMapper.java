@@ -10,6 +10,7 @@ import com.thinklab.domain.model.Incident.Comment;
 import com.thinklab.domain.model.Incident.IncidentAuditEntry;
 import com.thinklab.domain.model.Incident.IncidentStatus;
 import com.thinklab.domain.model.Incident.SlaTargets;
+import com.thinklab.domain.model.SlaClock;
 
 import java.time.Instant;
 import java.util.List;
@@ -52,20 +53,21 @@ public final class IncidentMapper {
                 incident.getDescription(), incident.getImpact().name(), incident.getUrgency().name(), incident.getPriority().name(),
                 incident.getStatus().name(), incident.getAssigneeId(), incident.getAffectedAssetIds(), incident.getRelatedChangeIds(),
                 incident.getHoldReason(), incident.getResolutionCode(), incident.getResolutionNotes(), incident.getReopenCount(),
-                cancelled ? null : sla(incident.getResponseDueAt(), incident.getAcknowledgedAt(), now),
-                cancelled ? null : sla(incident.getResolutionDueAt(), incident.getResolvedAt(), now),
+                cancelled ? null : sla(incident.getResponseDueAt(), incident.getAcknowledgedAt(), now, incident.getSlaClock()),
+                cancelled ? null : sla(incident.getResolutionDueAt(), incident.getResolvedAt(), now, incident.getSlaClock()),
                 incident.getAcknowledgedAt(), incident.getResolvedAt(), comments, incident.getCreatedAt(), incident.getUpdatedAt());
     }
 
-    /** MET or BREACHED once the target has been reached (late or not); otherwise PENDING until the due date passes, then BREACHED. */
-    static SlaResponse sla(Instant dueAt, Instant doneAt, Instant now) {
+    /** MET or BREACHED once the target has been reached (late or not); otherwise PENDING until the due date passes, then BREACHED. On hold, as it was when it stopped. */
+    static SlaResponse sla(Instant dueAt, Instant doneAt, Instant now, SlaClock clock) {
+        SlaClock ranBy = clock == null ? SlaClock.running(null) : clock;
         String state;
         if (doneAt != null) {
             state = doneAt.isAfter(dueAt) ? "BREACHED" : "MET";
         } else {
-            state = now.isAfter(dueAt) ? "BREACHED" : "PENDING";
+            state = ranBy.judgedAt(now).isAfter(dueAt) ? "BREACHED" : "PENDING";
         }
-        return new SlaResponse(dueAt, state);
+        return new SlaResponse(dueAt, state, doneAt == null ? ranBy.pausedAt() : null);
     }
 
     private static CommentResponse toResponse(Comment comment) {

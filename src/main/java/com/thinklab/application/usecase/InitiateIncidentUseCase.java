@@ -21,7 +21,7 @@ import java.util.UUID;
  * <p>Self-service scoping (ADR-031): a caller authenticated as {@code REQUESTER} can only file on their own behalf, so
  * {@code requesterId} is forced to the token-derived {@code X-Executor} whatever the body says. Any other role must supply
  * {@code requesterId} (staff filing for a user). The priority is derived from impact and urgency (ADR-030) and the SLA due dates come
- * from the configured targets of that priority (ADR-032).
+ * from the configured targets of that priority (ADR-032), in the working time of the company when there is a calendar (ADR-035).
  */
 @Singleton
 public class InitiateIncidentUseCase {
@@ -31,11 +31,14 @@ public class InitiateIncidentUseCase {
     private final HashServicePort hashServicePort;
     private final IncidentRepository incidentRepository;
     private final IncidentSlaProperties slaProperties;
+    private final IncidentDeadlines deadlines;
 
-    public InitiateIncidentUseCase(HashServicePort hashServicePort, IncidentRepository incidentRepository, IncidentSlaProperties slaProperties) {
+    public InitiateIncidentUseCase(HashServicePort hashServicePort, IncidentRepository incidentRepository, IncidentSlaProperties slaProperties,
+                                   IncidentDeadlines deadlines) {
         this.hashServicePort = hashServicePort;
         this.incidentRepository = incidentRepository;
         this.slaProperties = slaProperties;
+        this.deadlines = deadlines;
     }
 
     public Mono<IncidentResponse> execute(UUID organisationId, InitiateIncidentRequest request, String executor, String role) {
@@ -46,6 +49,7 @@ public class InitiateIncidentUseCase {
                 .flatMap(requesterId -> hashServicePort.generateSovereignId("incident-creation")
                         .map(sovereignId -> IncidentMapper.toDomain(request, sovereignId, organisationId, requesterId,
                                 slaProperties.targetsFor(Priority.of(request.impact(), request.urgency())), executor)))
+                .flatMap(deadlines::start)
                 .flatMap(incident -> key == null ? incidentRepository.create(incident) : incidentRepository.createIdempotent(incident, key)));
         Mono<Incident> incident = key == null ? opened : incidentRepository.findByIdempotencyKey(organisationId, key).switchIfEmpty(opened);
 

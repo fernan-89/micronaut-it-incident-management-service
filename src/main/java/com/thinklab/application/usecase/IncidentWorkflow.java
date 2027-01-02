@@ -29,6 +29,11 @@ public class IncidentWorkflow {
 
     /** @param operation what the caller tried to do, in words, for the refusal message */
     public Mono<Void> apply(UUID id, UUID organisationId, String role, String operation, Function<Incident, IncidentAuditEntry> action) {
+        return applyAsync(id, organisationId, role, operation, incident -> Mono.just(action.apply(incident)));
+    }
+
+    /** The same, for an action that has to ask another service before it is complete. */
+    Mono<Void> applyAsync(UUID id, UUID organisationId, String role, String operation, Function<Incident, Mono<IncidentAuditEntry>> action) {
         if (REQUESTER_ROLE.equals(role)) {
             return Mono.error(new IncidentAccessDeniedException(operation));
         }
@@ -36,8 +41,7 @@ public class IncidentWorkflow {
                 .switchIfEmpty(Mono.error(new IncidentNotFoundException(id)))
                 .flatMap(incident -> {
                     var statusBefore = incident.getStatus();
-                    IncidentAuditEntry entry = action.apply(incident);
-                    return incidentRepository.save(incident, statusBefore, entry);
+                    return action.apply(incident).flatMap(entry -> incidentRepository.save(incident, statusBefore, entry));
                 });
     }
 }

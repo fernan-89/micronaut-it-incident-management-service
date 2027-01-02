@@ -12,7 +12,7 @@ status that follows an ITIL-style lifecycle.
 - **Priority is derived, never typed** (ADR-030): HIGH/HIGH is P1 ... LOW/LOW is P4. Changing impact or urgency re-derives it and restarts
   the SLA targets from the opening time.
 - **SLA is stored as due dates and judged when read** (ADR-032): a response target (until acknowledged) and a resolution target (until
-  resolved), each `PENDING`, `MET` or `BREACHED`. No scheduler. The clock does not pause on hold; a cancelled incident has no SLA.
+  resolved), each `PENDING`, `MET` or `BREACHED`. No scheduler. A cancelled incident has no SLA.
   Targets come from `thinklab.incident.sla.response.P1..P4` and `resolution.P1..P4` (defaults: P1 15 min / 4 h, P2 30 min / 8 h,
   P3 4 h / 3 d, P4 24 h / 7 d).
 - **Self-service without a second API** (ADR-031): a `REQUESTER` files on their own behalf, sees only their own incidents and never the
@@ -21,7 +21,9 @@ status that follows an ITIL-style lifecycle.
   incident cannot both win (the loser gets 409 and retries).
 - **Links are references** (ADR-033): affected assets and related changes are ids, not validated against the services that own them,
   so opening an incident never fails because another service is down.
-- **Not here yet:** business-hours calendars, a pause on hold, breach alerts (Journey 14), problem records, a service catalog and
+- **Deadlines in the working time of the company** (ADR-035), when `CALENDAR_SLA_ENABLED` is on: `calendar-sla-service` says when each target falls
+  due, and the clock stands still on hold (`resolution.pausedAt`). When it does not answer, the clock of the wall counts. Off by default.
+- **Not here yet:** breach alerts (Journey 14), problem records, a service catalog and
   knowledge base (the rest of Journey 12), events, and external ticketing connectors.
 
 ## BIAN Behavior Qualifier Contract
@@ -79,7 +81,7 @@ Do not put personal data in a title, a description or a comment: they are stored
 
 001 hexagonal architecture · 005 UUID identity sovereignty and audit tracing · 013 BIAN conventions · 019 HTTP 409 for state conflicts ·
 030 priority derived from impact and urgency · 031 requester self-service scoping · 032 SLA computed when read · 033 links are references,
-writes are guarded · 034 idempotency key on initiate.
+writes are guarded · 034 idempotency key on initiate · 035 deadlines in the working time of the company.
 
 ## Shared code
 
