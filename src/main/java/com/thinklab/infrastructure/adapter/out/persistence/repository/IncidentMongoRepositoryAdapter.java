@@ -15,6 +15,7 @@ import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocume
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.CommentDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.IncidentDocument.IncidentPersistenceMapper;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.SlaClockDocument;
+import com.thinklab.infrastructure.adapter.out.event.StateChangeEvents;
 import com.thinklab.kit.data.ListOrder;
 import com.thinklab.kit.data.MongoFailures;
 import com.thinklab.kit.data.MongoPages;
@@ -50,9 +51,11 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
     private static final String FIELD_AUDIT_TRAIL = "auditTrail";
 
     private final ServiceDatabase database;
+    private final StateChangeEvents events;
 
-    public IncidentMongoRepositoryAdapter(ServiceDatabase database) {
+    public IncidentMongoRepositoryAdapter(ServiceDatabase database, StateChangeEvents events) {
         this.database = database;
+        this.events = events;
     }
 
     private MongoCollection<IncidentDocument> getCollection() {
@@ -63,7 +66,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
     public Mono<Incident> create(Incident incident) {
         log.debug("[PERSISTENCE] Monolithic create for Incident Aggregate: {}", incident.getId());
 
-        return Mono.from(getCollection().insertOne(IncidentPersistenceMapper.toDocument(incident))).map(result -> incident);
+        return Mono.from(getCollection().insertOne(IncidentPersistenceMapper.toDocument(incident))).flatMap(result -> events.publish(incident.getOrganisationId(), incident.getId(), null, incident.getStatus(), incident.getPriority()).thenReturn(incident));
     }
 
     @Override
@@ -71,7 +74,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
         IncidentDocument document = IncidentPersistenceMapper.toDocument(incident);
         document.setIdempotencyKey(idempotencyKey);
 
-        return Mono.from(getCollection().insertOne(document)).map(result -> incident)
+        return Mono.from(getCollection().insertOne(document)).flatMap(result -> events.publish(incident.getOrganisationId(), incident.getId(), null, incident.getStatus(), incident.getPriority()).thenReturn(incident))
                 .onErrorResume(MongoFailures::isDuplicateKey, error -> findByIdempotencyKey(incident.getOrganisationId(), idempotencyKey).switchIfEmpty(Mono.error(error)));
     }
 
@@ -143,7 +146,7 @@ public class IncidentMongoRepositoryAdapter implements IncidentRepository {
         return Mono.from(getCollection().updateOne(guard, update))
                 .flatMap(result -> result.getMatchedCount() == 0
                         ? Mono.error(new InvalidIncidentStatusException("Incident was changed by someone else while this change was being recorded; read it again and retry."))
-                        : Mono.<Void>empty());
+                        : events.publish(incident.getOrganisationId(), incident.getId(), expectedStatus, incident.getStatus(), incident.getPriority()));
     }
 
     @Override
