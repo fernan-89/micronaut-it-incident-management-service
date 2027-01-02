@@ -21,10 +21,12 @@ status that follows an ITIL-style lifecycle.
   incident cannot both win (the loser gets 409 and retries).
 - **Links are references** (ADR-033): affected assets and related changes are ids, not validated against the services that own them,
   so opening an incident never fails because another service is down.
+- **The platform is told** (ADR-036) when an incident is opened, changes status or ends, with `THINKLAB_EVENTS_ENABLED` on: `incident.opened`, `incident.changed`, `incident.closed`, through the outbox, for the
+  integration hub. Only what it is and how it stands, never a word that somebody wrote.
 - **Deadlines in the working time of the company** (ADR-035), when `CALENDAR_SLA_ENABLED` is on: `calendar-sla-service` says when each target falls
   due, and the clock stands still on hold (`resolution.pausedAt`). When it does not answer, the clock of the wall counts. Off by default.
 - **Not here yet:** breach alerts (Journey 14), problem records, a service catalog and
-  knowledge base (the rest of Journey 12), events, and external ticketing connectors.
+  knowledge base (the rest of Journey 12), and external ticketing connectors.
 
 ## BIAN Behavior Qualifier Contract
 
@@ -81,7 +83,7 @@ Do not put personal data in a title, a description or a comment: they are stored
 
 001 hexagonal architecture · 005 UUID identity sovereignty and audit tracing · 013 BIAN conventions · 019 HTTP 409 for state conflicts ·
 030 priority derived from impact and urgency · 031 requester self-service scoping · 032 SLA computed when read · 033 links are references,
-writes are guarded · 034 idempotency key on initiate · 035 deadlines in the working time of the company.
+writes are guarded · 034 idempotency key on initiate · 035 deadlines in the working time of the company · 036 events when the status changes.
 
 ## Shared code
 
